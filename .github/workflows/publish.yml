@@ -26,26 +26,30 @@ jobs:
           CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
         run: |
-          import base64
+          from base64 import b64encode
+          from uuid import UUID
           import http.client
           import json
           import os
-          import uuid
-          from uuid import UUID
 
-          deployment = str(uuid.UUID(os.environ["CENTRAL_DEPLOYMENT_ID"]))
+          deployment = os.environ["CENTRAL_DEPLOYMENT_ID"]
+          if str(UUID(deployment)) != deployment:
+              raise SystemExit("Supply a canonical Maven Central deployment ID")
           account = os.environ["CENTRAL_USERNAME"]
           password = os.environ["CENTRAL_PASSWORD"]
           if not account or not password:
               raise SystemExit("Maven Central publishing credentials are unavailable")
-          bearer = base64.b64encode(f"{account}:{password}".encode()).decode()
-          request = Request(
-              f"https://central.sonatype.com/api/v1/publisher/status?id={deployment}",
-              headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"},
-              method="POST",
-          )
-          with urlopen(request, timeout=30) as response:
+          bearer = b64encode(f"{account}:{password}".encode()).decode()
+          portal = http.client.HTTPSConnection("central.sonatype.com", timeout=30)
+          try:
+              portal.request("POST", f"/api/v1/publisher/status?id={deployment}",
+                             headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"})
+              response = portal.getresponse()
+              if response.status != 200:
+                  raise SystemExit(f"Central status request returned HTTP {response.status}")
               status = json.load(response)
+          finally:
+              portal.close()
           if status["deploymentId"] != deployment:
               raise SystemExit("Central returned a different deployment")
           state = status["deploymentState"]
