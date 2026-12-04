@@ -20,7 +20,7 @@ import java.util.stream.Stream;
  * and the Python port so an SSE suite translates 1:1 across the three SDKs.
  *
  * <p>Opens a streaming {@code GET} with {@code Accept: text/event-stream},
- * collects events for a bounded {@link #listen(Duration) window}, parses the
+ * collects events for a bounded {@link SSEStep#listen(Duration) window}, parses the
  * WHATWG SSE wire format, then exposes count / event / data / JSONPath
  * assertions and an {@code extract} into the shared variable store. The listen
  * window elapsing is NOT a failure (an empty stream is visible via

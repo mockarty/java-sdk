@@ -31,7 +31,7 @@ import java.util.logging.Logger;
  * <p>Defaults are picked for the 80% case: ad-hoc scenarios auto-create
  * the case if {@link #caseId(String)} isn't pinned, and mocks track for
  * cleanup. Plain {@code Scenario.open("name").start()} works without any
- * additional config when running inside a {@link MockartyTest}-annotated
+ * additional config when running inside a {@link ru.mockarty.junit5.MockartyTest}-annotated
  * class — the extension wires up a default client.</p>
  */
 public final class Scenario implements AutoCloseable {

@@ -28,8 +28,8 @@ import java.util.Map;
  *   GET    /stores/secrets/:id         → {"store":  {...}}
  *   PUT    /stores/secrets/:id         → {"store":  {...}}
  *   GET    /stores/secrets/:id/entries → {"entries": [...], ...}
- *   POST   /stores/secrets/:id/entries → {"entry":   <flat dict>}
- *   GET    /stores/secrets/:id/entries/:k → <flat dict>   (NO envelope)
+ *   POST   /stores/secrets/:id/entries → {"entry":   &lt;flat dict&gt;}
+ *   GET    /stores/secrets/:id/entries/:k → &lt;flat dict&gt;   (NO envelope)
  *   PUT    /stores/secrets/:id/entries/:k → {"message": "...", "id": "..."}
  *   POST   /stores/secrets/:id/entries/:k/rotate → {"message": "..."}
  * </pre>

@@ -42,7 +42,7 @@ public class NamespaceApi {
      * <p>The admin server returns the list inside an envelope:
      * <pre>{"namespaces": ["sandbox", ...]}</pre>
      * We decode the envelope and surface the bare list so callers don't
-     * have to know about the wire shape.</p>
+     * have to know about the wire shape.
      *
      * @return list of namespace names (never {@code null})
      */
