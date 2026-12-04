@@ -25,16 +25,21 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Verify the stable SDK tag and package version
+      - name: Verify the SDK tag and package version
         id: release
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           version="$(sed -n 's/^VERSION_NAME=//p' gradle.properties)"
           test "${GITHUB_REF#refs/tags/v}" = "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" =~ -rc[1-9][0-9]*$ ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and test the tagged SDK
         run: ./gradlew build --no-configuration-cache
 
@@ -63,6 +68,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease == 'true' && 'false' || 'legacy' }}
           body: |
             ## Mockarty Java SDK ${{ github.ref_name }}
 
