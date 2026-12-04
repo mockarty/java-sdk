@@ -43,7 +43,8 @@ jobs:
           portal = http.client.HTTPSConnection("central.sonatype.com", timeout=30)
           try:
               portal.request("POST", f"/api/v1/publisher/status?id={deployment}",
-                             headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"})
+                             headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json",
+                                      "User-Agent": "Mockarty-Java-SDK-Publisher/1.0"})
               response = portal.getresponse()
               if response.status != 200:
                   raise SystemExit(f"Central status request returned HTTP {response.status}")
