@@ -3,14 +3,62 @@ name: Publish to Maven Central
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      deployment_id:
+        description: Maven Central deployment ID to check without submitting a bundle
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  publish:
+  deployment-status:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    steps:
+      - name: Check the existing Maven Central deployment
+        shell: python
+        env:
+          CENTRAL_DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          import base64
+          import http.client
+          import json
+          import os
+          import uuid
+          from uuid import UUID
+
+          deployment = str(uuid.UUID(os.environ["CENTRAL_DEPLOYMENT_ID"]))
+          account = os.environ["CENTRAL_USERNAME"]
+          password = os.environ["CENTRAL_PASSWORD"]
+          if not account or not password:
+              raise SystemExit("Maven Central publishing credentials are unavailable")
+          bearer = base64.b64encode(f"{account}:{password}".encode()).decode()
+          request = Request(
+              f"https://central.sonatype.com/api/v1/publisher/status?id={deployment}",
+              headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json"},
+              method="POST",
+          )
+          with urlopen(request, timeout=30) as response:
+              status = json.load(response)
+          if status["deploymentId"] != deployment:
+              raise SystemExit("Central returned a different deployment")
+          state = status["deploymentState"]
+          if state not in {"PENDING", "VALIDATING", "VALIDATED", "PUBLISHING", "PUBLISHED", "FAILED"}:
+              raise SystemExit("Central returned an unknown state")
+          print(f"Central deployment {deployment} is {state}")
+          if state == "FAILED":
+              raise SystemExit("Inspect the deployment in Maven Central before submitting again")
+
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
     permissions:
       contents: write
     steps:
@@ -46,11 +94,26 @@ jobs:
       - name: Publish to Maven Central
         run: ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
         env:
+          ORG_GRADLE_PROJECT_SONATYPE_CLOSE_TIMEOUT_SECONDS: "4500"
+          ORG_GRADLE_PROJECT_SONATYPE_POLL_INTERVAL_SECONDS: "15"
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.GPG_KEY_ID }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Verify the Maven Central package is downloadable
+        shell: bash
+        env:
+          SDK_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="https://repo.maven.apache.org/maven2/ru/mockarty/mockarty-java/$SDK_VERSION"
+          for file in "mockarty-java-$SDK_VERSION.pom" "mockarty-java-$SDK_VERSION.jar"; do
+            curl --fail --silent --show-error --retry 12 --retry-all-errors \
+              --retry-delay 15 --retry-max-time 240 --max-time 30 \
+              --output /dev/null "$base/$file"
+          done
 
       - name: Generate release notes
         id: notes
