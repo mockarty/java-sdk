@@ -4,6 +4,7 @@
 package ru.mockarty.api;
 
 import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.JsonNode;
 import ru.mockarty.MockartyClient;
 import ru.mockarty.exception.MockartyException;
 import ru.mockarty.model.Mock;
@@ -14,6 +15,7 @@ import ru.mockarty.model.SaveMockResponse;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -394,7 +396,48 @@ public class MockApi {
      * @param mocks list of mocks to create
      */
     public void batchCreate(List<Mock> mocks) throws MockartyException {
-        client.post("/api/v1/mocks/batch", Map.of("mocks", mocks));
+        if (mocks.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> expected = new HashMap<>();
+        for (Mock mock : mocks) {
+            if (mock == null) {
+                throw new MockartyException("Missing mock in batch");
+            }
+            if (mock.getId() != null && !mock.getId().isEmpty()) {
+                expected.merge(mock.getId(), 1, Integer::sum);
+            }
+        }
+        // Retrying automatically after a lost reply could duplicate a write.
+        JsonNode saved = client.postNoRetry("/api/v1/mocks/batch", Map.of("mocks", mocks), JsonNode.class);
+        if (saved == null || !saved.path("created").isIntegralNumber()
+                || saved.path("created").longValue() != mocks.size()
+                || (saved.has("success") && !saved.path("success").booleanValue())
+                || (saved.has("skipped") && saved.path("skipped").asInt(-1) != 0)
+                || !emptyListOrAbsent(saved, "errors") || !emptyListOrAbsent(saved, "skippedMocks")) {
+            throw new MockartyException("Incomplete mock batch. Check saved IDs before retrying.");
+        }
+        JsonNode ids = saved.get("createdIds");
+        if (ids == null) {
+            return; // Older servers only returned a count.
+        }
+        if (!ids.isArray() || ids.size() != mocks.size()) {
+            throw new MockartyException("Incomplete mock batch IDs");
+        }
+        for (JsonNode id : ids) {
+            if (!id.isTextual() || id.textValue().isEmpty()) {
+                throw new MockartyException("Invalid mock batch ID");
+            }
+            expected.computeIfPresent(id.textValue(), (key, count) -> count == 1 ? null : count - 1);
+        }
+        if (!expected.isEmpty()) {
+            throw new MockartyException("Unexpected mock batch IDs");
+        }
+    }
+
+    private static boolean emptyListOrAbsent(JsonNode receipt, String field) {
+        JsonNode value = receipt.get(field);
+        return value == null || (value.isArray() && value.isEmpty());
     }
 
     /**
