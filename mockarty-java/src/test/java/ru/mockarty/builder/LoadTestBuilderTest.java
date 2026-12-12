@@ -170,4 +170,16 @@ class LoadTestBuilderTest {
         String script = LoadTestBuilder.named("t").get("/health").toK6Script();
         assertTrue(!script.contains("const BASE_URL"), "no target() -> no BASE_URL const");
     }
+
+    @Test
+    void deleteUsesK6Del() {
+        var profile = LoadTestBuilder.named("cart").target("http://127.0.0.1:8080")
+                .delete("/cart/1")
+                .request("DELETE", "/cart/2", null, Map.of("X-Test-Case", "alpha"));
+        String script = profile.toK6Script();
+        assertEquals(2, script.lines().filter(line -> line.contains("http.del(")).count());
+        assertFalse(script.contains("http.delete("));
+        assertTrue(script.contains("'X-Test-Case': 'alpha'"));
+        assertEquals(script, profile.toPerfConfig().get("script"));
+    }
 }

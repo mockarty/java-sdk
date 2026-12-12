@@ -359,7 +359,10 @@ public final class LoadTestBuilder {
             params = "{headers: {" + h + "}}";
         }
 
-        String method = req.method.toLowerCase();
+        String method = req.method.toLowerCase(java.util.Locale.ROOT);
+        if ("delete".equals(method)) {
+            method = "del"; // k6/http exports del for the DELETE verb.
+        }
         StringBuilder sb = new StringBuilder();
         if (req.body == null) {
             if (params != null) {
