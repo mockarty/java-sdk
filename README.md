@@ -184,23 +184,28 @@ client.createMock {
 
 ### JUnit 5
 
+Use a disposable Space with write access. For a local CLI instance started with `mockarty-cli serve` on port 8080, use a clean shell without account credentials and set `MOCKARTY_BASE_URL=http://127.0.0.1:8080`. Use JUnit Jupiter 5.10.2 with `mockarty-junit5`. Only mocks created via `MockartyServer` are tracked for cleanup.
+
 ```java
-import ru.mockarty.junit5.MockartyTest;
-import ru.mockarty.junit5.MockartyServer;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import ru.mockarty.MockartyClient;
 import ru.mockarty.builder.MockBuilder;
+import ru.mockarty.junit5.MockartyServer;
+import ru.mockarty.junit5.MockartyTest;
 
-@MockartyTest(namespace = "test", cleanupAfterEach = true)
+@MockartyTest(namespace = "sandbox", cleanupAfterEach = true)
 class UserApiTest {
-
     @Test
-    void shouldReturnUser(MockartyClient client, MockartyServer server) {
-        server.createMock(MockBuilder.http("/api/users/1", "GET")
-            .respond(200, Map.of("id", 1, "name", "John"))
+    void readBack(MockartyClient client, MockartyServer server) throws Exception {
+        String id = "smoke-" + UUID.randomUUID();
+        server.createMock(MockBuilder.http("/sample/" + id, "GET")
+            .id(id).namespace("sandbox")
+            .respond(200, Map.of("ok", true))
             .build());
-
-        // Your test code here...
-        // Mocks are automatically cleaned up after each test
+        assertEquals(id, client.mocks().get(id).getId());
     }
 }
 ```
