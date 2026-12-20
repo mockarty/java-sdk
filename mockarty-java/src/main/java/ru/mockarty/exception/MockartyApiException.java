@@ -6,10 +6,15 @@ package ru.mockarty.exception;
 /**
  * Exception thrown when the Mockarty API returns an error response.
  *
- * <p>The Mockarty server emits a uniform JSON error envelope:</p>
+ * <p>The Mockarty server emits one of two JSON error envelopes:</p>
  * <pre>{@code
  * {"error": "human message", "code": "not_found", "request_id": "..."}
+ * {"error": {"code": "approval_requires_human", "message": "...", ...}}
  * }</pre>
+ *
+ * <p>The nested shape is used by approval gates (for example a mission approve
+ * call refused to an API key). Both shapes populate {@link #getStatusCode()},
+ * {@link #getCode()} and {@link #getErrorMessage()}.</p>
  *
  * <p>The {@code code} field is the stable, machine-readable identifier for
  * the error category and should be preferred over HTTP status codes when

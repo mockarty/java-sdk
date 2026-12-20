@@ -5,6 +5,7 @@ package ru.mockarty.api;
 
 import ru.mockarty.MockartyClient;
 import ru.mockarty.exception.MockartyException;
+import ru.mockarty.exception.MockartyForbiddenException;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -97,6 +98,15 @@ public class CoderDeliveryApi {
         return client.get(missionPath(missionId), Map.class);
     }
 
+    /**
+     * Records an approval decision for a coder delivery mission.
+     *
+     * <p>The server's approval gate is a person's decision: a client using an
+     * API key is a programmatic credential and always receives HTTP 403 with
+     * code {@code approval_requires_human} ({@link MockartyForbiddenException}),
+     * reading, reserving and changing nothing. The method signature is
+     * unchanged; let a person with the approve permission decide in the UI.</p>
+     */
     public Map<String, Object> approveMission(String missionId, boolean approve) throws MockartyException {
         return client.post(missionPath(missionId, "/approve"), Map.of("approve", approve), Map.class);
     }

@@ -1148,8 +1148,16 @@ public class MockartyClient implements AutoCloseable {
     }
 
     /**
-     * Parsed representation of the Mockarty uniform error envelope:
-     * <pre>{"error": "...", "code": "...", "request_id": "..."}</pre>
+     * Parsed representation of the Mockarty error envelope. Two shapes are
+     * emitted:
+     * <pre>
+     * {"error": "...", "code": "...", "request_id": "..."}
+     * {"error": {"code": "approval_requires_human", "message": "...", ...}}
+     * </pre>
+     * The nested shape is answered by approval gates; its {@code code} and
+     * {@code message} (plus optional {@code request_id}, {@code reason} and
+     * {@code runId}) are read from inside {@code error}, with the top-level
+     * fields as fallback.
      */
     private static final class ParsedError {
         final String message;
@@ -1227,10 +1235,16 @@ public class MockartyClient implements AutoCloseable {
     }
 
     /**
-     * Parses the uniform Mockarty error envelope:
-     * <pre>{"error": "...", "code": "...", "request_id": "..."}</pre>
-     * Falls back to raw text for non-JSON or empty bodies. The {@code message}
-     * field (legacy fallback) is accepted if {@code error} is missing.
+     * Parses the Mockarty error envelope in either shape:
+     * <pre>
+     * {"error": "...", "code": "...", "request_id": "..."}
+     * {"error": {"code": "approval_requires_human", "message": "...", ...}}
+     * </pre>
+     * Falls back to raw text for non-JSON or empty bodies. The top-level
+     * {@code message} field (legacy fallback) is accepted if {@code error} is
+     * missing. For the nested shape the fields inside {@code error} win over
+     * top-level fields; reading {@code error} as text lost both the refusal
+     * code and the human message.
      */
     private ParsedError parseErrorEnvelope(String responseBody) {
         if (responseBody == null || responseBody.isEmpty()) {
@@ -1240,47 +1254,56 @@ public class MockartyClient implements AutoCloseable {
             @SuppressWarnings("unchecked")
             Map<String, Object> errorMap = objectMapper.readValue(responseBody, Map.class);
 
-            String message = null;
             Object error = errorMap.get("error");
-            if (error != null) {
+            Map<?, ?> nested = error instanceof Map ? (Map<?, ?>) error : null;
+            String message = null;
+            String code = null;
+            String requestId = null;
+            String reason = null;
+            String runId = null;
+            if (nested != null) {
+                message = stringOrNull(nested.get("message"));
+                code = stringOrNull(nested.get("code"));
+                requestId = stringOrNull(nested.get("request_id"));
+                reason = stringOrNull(nested.get("reason"));
+                runId = stringOrNull(nested.get("runId"));
+            } else if (error != null) {
                 message = error.toString();
-            } else {
-                Object legacy = errorMap.get("message");
-                if (legacy != null) {
-                    message = legacy.toString();
+                if (message.isEmpty()) {
+                    message = null;
                 }
+            }
+            if (message == null) {
+                message = stringOrNull(errorMap.get("message")); // legacy fallback
             }
             if (message == null) {
                 message = truncate(responseBody);
             }
-
-            String code = null;
-            Object rawCode = errorMap.get("code");
-            if (rawCode != null) {
-                String s = rawCode.toString();
-                if (!s.isEmpty()) {
-                    code = s;
-                }
+            if (code == null) {
+                code = stringOrNull(errorMap.get("code"));
             }
-
-            String requestId = null;
-            Object rawReqId = errorMap.get("request_id");
-            if (rawReqId != null) {
-                String s = rawReqId.toString();
-                if (!s.isEmpty()) {
-                    requestId = s;
-                }
+            if (requestId == null) {
+                requestId = stringOrNull(errorMap.get("request_id"));
             }
-
-            Object rawReason = errorMap.get("reason");
-            Object rawRunId = errorMap.get("runId");
-            return new ParsedError(message, code, requestId,
-                    rawReason instanceof String ? (String) rawReason : null,
-                    rawRunId instanceof String ? (String) rawRunId : null);
+            if (reason == null) {
+                reason = stringOrNull(errorMap.get("reason"));
+            }
+            if (runId == null) {
+                runId = stringOrNull(errorMap.get("runId"));
+            }
+            return new ParsedError(message, code, requestId, reason, runId);
         } catch (JsonProcessingException | RuntimeException e) {
             // Response is not a JSON object — return raw text as the message.
             return new ParsedError(truncate(responseBody), null, null, null, null);
         }
+    }
+
+    private static String stringOrNull(Object raw) {
+        if (raw instanceof String) {
+            String value = (String) raw;
+            return value.isEmpty() ? null : value;
+        }
+        return null;
     }
 
     private static String truncate(String s) {

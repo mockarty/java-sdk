@@ -382,6 +382,52 @@ class MockartyClientTest {
         }
 
         @Test
+        @DisplayName("should parse nested approval gate refusal envelope")
+        void parsesNestedApprovalGateEnvelope() {
+            server.createContext("/api/v1/mocks/denied", exchange -> {
+                String json = "{\"error\":{\"code\":\"approval_requires_human\",\"message\":\"An approval gate is a person's decision.\",\"changed\":false,\"subjectKind\":\"coder_mission\",\"subjectId\":\"m-9\",\"decideUrl\":\"/ui/missions?mission=m-9\",\"humanAction\":\"A person with the approve permission decides this gate in the UI\"}}";
+                byte[] body = json.getBytes();
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(403, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            });
+
+            MockartyForbiddenException e = assertThrows(MockartyForbiddenException.class,
+                    () -> client.mocks().get("denied"));
+            assertEquals(403, e.getStatusCode());
+            assertEquals("approval_requires_human", e.getCode());
+            assertEquals("An approval gate is a person's decision.", e.getErrorMessage());
+            assertFalse(e.getErrorMessage().contains("{"));
+            assertFalse(e.getErrorMessage().contains("code="));
+            assertTrue(e.getMessage().contains("approval_requires_human"));
+        }
+
+        @Test
+        @DisplayName("should read nested envelope metadata and dispatch by nested code")
+        void parsesNestedEnvelopeMetadata() {
+            server.createContext("/api/v1/mocks/nested", exchange -> {
+                String json = "{\"error\":{\"code\":\"conflict\",\"message\":\"already decided\",\"request_id\":\"req-nested\",\"reason\":\"mock_id_unavailable\",\"runId\":\"run-nested\"}}";
+                byte[] body = json.getBytes();
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(409, body.length);
+                try (OutputStream os = exchange.getResponseBody()) {
+                    os.write(body);
+                }
+            });
+
+            MockartyConflictException e = assertThrows(MockartyConflictException.class,
+                    () -> client.mocks().get("nested"));
+            assertEquals(409, e.getStatusCode());
+            assertEquals("conflict", e.getCode());
+            assertEquals("already decided", e.getErrorMessage());
+            assertEquals("req-nested", e.getRequestId());
+            assertEquals("mock_id_unavailable", e.getReason());
+            assertEquals("run-nested", e.getRunId());
+        }
+
+        @Test
         @DisplayName("should dispatch by code field — validation")
         void dispatchByCodeValidation() {
             // Status is 200 (unusual) but code is 'validation' → should still raise validation.
