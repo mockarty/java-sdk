@@ -1005,6 +1005,14 @@ public class MockartyClient implements AutoCloseable {
         if (config.getApiKey() != null && !config.getApiKey().isEmpty()) {
             builder.header("Authorization", "Bearer " + config.getApiKey());
         }
+        // The admin resolves the request namespace from X-Mockarty-Namespace
+        // (requestNamespace / RequirePermission). Without it a client built
+        // with .namespace("team-a") still wrote to the server default sandbox
+        // whenever the body carried no namespace field.
+        String namespace = config.getNamespace();
+        if (namespace != null && !namespace.isBlank()) {
+            builder.header("X-Mockarty-Namespace", namespace);
+        }
 
         return builder;
     }

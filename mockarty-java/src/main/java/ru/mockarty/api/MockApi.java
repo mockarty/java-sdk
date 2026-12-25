@@ -373,12 +373,26 @@ public class MockApi {
     /**
      * Partially updates a mock using a patch object.
      *
+     * <p>The admin's PATCH accepts only {@code tags}; other fields are ignored
+     * with HTTP 200 "No updates applied". Use {@link #update(String, Mock)} for
+     * a full replacement. The response is the {@code {message, mock}} envelope,
+     * which is unwrapped here — decoding it directly produced an empty Mock.
+     *
      * @param id    the mock ID
-     * @param patch the fields to update
+     * @param patch the fields to update (tags)
      * @return the updated mock
      */
+    @SuppressWarnings("unchecked")
     public Mock patch(String id, Map<String, Object> patch) throws MockartyException {
-        return client.patch("/api/v1/mocks/" + encode(id), patch, Mock.class);
+        Map<String, Object> env = client.patch("/api/v1/mocks/" + encode(id), patch, Map.class);
+        if (env == null) {
+            return null;
+        }
+        Object raw = env.get("mock");
+        if (raw == null) {
+            raw = env;
+        }
+        return client.getObjectMapper().convertValue(raw, Mock.class);
     }
 
     /**
