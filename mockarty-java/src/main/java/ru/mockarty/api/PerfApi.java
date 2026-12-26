@@ -235,7 +235,8 @@ public class PerfApi {
      * @return the started performance task
      */
     public PerfTask runCollection(Map<String, Object> request) throws MockartyException {
-        return client.post("/api/v1/perf/run-collection", request, PerfTask.class);
+        return client.postWithHeaders("/api/v1/perf/run-collection", request, PerfTask.class,
+                CollectionApi.namespaceHeaders(request));
     }
 
     private static String encode(String value) {

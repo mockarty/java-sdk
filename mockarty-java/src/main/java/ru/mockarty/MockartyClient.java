@@ -676,19 +676,29 @@ public class MockartyClient implements AutoCloseable {
         return execute(request, responseType);
     }
 
-    /** Performs a POST with narrow caller-supplied idempotency or conditional headers. */
+    private static void applyRequestHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
+        if (headers == null) {
+            return;
+        }
+        headers.forEach((name, value) -> {
+            if (value != null && !value.isBlank()) {
+                if ("X-Mockarty-Namespace".equalsIgnoreCase(name)) {
+                    // Replace the client default; the admin reads the first value.
+                    builder.setHeader(name, value);
+                } else {
+                    builder.header(name, value);
+                }
+            }
+        });
+    }
+
+    /** Performs a POST with caller-supplied request headers. */
     public <T> T postWithHeaders(String path, Object body, Class<T> responseType,
                                  Map<String, String> headers) throws MockartyException {
         HttpRequest.Builder builder = buildRequest(path)
                 .POST(jsonBody(body))
                 .header("Content-Type", "application/json");
-        if (headers != null) {
-            headers.forEach((name, value) -> {
-                if (value != null && !value.isBlank()) {
-                    builder.header(name, value);
-                }
-            });
-        }
+        applyRequestHeaders(builder, headers);
         return execute(builder.build(), responseType);
     }
 
@@ -880,19 +890,13 @@ public class MockartyClient implements AutoCloseable {
         return execute(request, responseType);
     }
 
-    /** Performs a PUT with narrow caller-supplied conditional/idempotency headers. */
+    /** Performs a PUT with caller-supplied request headers. */
     public <T> T putWithHeaders(String path, Object body, Class<T> responseType,
                                  Map<String, String> headers) throws MockartyException {
         HttpRequest.Builder builder = buildRequest(path)
                 .PUT(jsonBody(body))
                 .header("Content-Type", "application/json");
-        if (headers != null) {
-            headers.forEach((name, value) -> {
-                if (value != null && !value.isBlank()) {
-                    builder.header(name, value);
-                }
-            });
-        }
+        applyRequestHeaders(builder, headers);
         return execute(builder.build(), responseType);
     }
 

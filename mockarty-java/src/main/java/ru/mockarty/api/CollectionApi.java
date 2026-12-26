@@ -56,7 +56,8 @@ public class CollectionApi {
      */
     @SuppressWarnings("unchecked")
     public Map<String, Object> create(Map<String, Object> collection) throws MockartyException {
-        return client.post("/api/v1/api-tester/collections", collection, Map.class);
+        return client.postWithHeaders("/api/v1/api-tester/collections", collection, Map.class,
+                namespaceHeaders(collection));
     }
 
     /**
@@ -82,7 +83,8 @@ public class CollectionApi {
     /** Updates a collection by ID. Parity: Go Update / Python update. */
     @SuppressWarnings("unchecked")
     public Map<String, Object> update(String id, Map<String, Object> collection) throws MockartyException {
-        return client.put("/api/v1/api-tester/collections/" + encode(id), collection, Map.class);
+        return client.putWithHeaders("/api/v1/api-tester/collections/" + encode(id), collection, Map.class,
+                namespaceHeaders(collection));
     }
 
     /** Duplicates a collection by ID. Parity: Go Duplicate / Python duplicate. */
@@ -106,6 +108,14 @@ public class CollectionApi {
     /** Exports a collection as bytes. Parity: Go Export / Python export. */
     public byte[] export(String id) throws MockartyException {
         return client.getBytes("/api/v1/api-tester/collections/" + encode(id) + "/export");
+    }
+
+    static Map<String, String> namespaceHeaders(Map<String, Object> body) {
+        Object namespace = body == null ? null : body.get("namespace");
+        if (namespace instanceof String && !((String) namespace).isBlank()) {
+            return Map.of("X-Mockarty-Namespace", (String) namespace);
+        }
+        return Map.of();
     }
 
     private static String encode(String value) {
