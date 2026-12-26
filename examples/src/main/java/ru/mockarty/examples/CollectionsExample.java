@@ -92,7 +92,7 @@ public class CollectionsExample {
         Map<String, Object> details = client.collections().get(collectionId);
         System.out.println("Collection name: " + details.get("name"));
 
-        // Run the collection
+        // Run the collection (or against Mockarty's active mocks: execute(collectionId, "mocks"))
         Map<String, Object> runResult = client.collections().execute(collectionId);
         System.out.println("Run result: " + runResult);
         System.out.println("  Total requests: " + runResult.get("totalRequests"));

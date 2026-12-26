@@ -72,6 +72,21 @@ public class CollectionApi {
     }
 
     /**
+     * Runs a test collection against its configured target.
+     *
+     * @param id the collection ID to run
+     * @param runAgainst the run target; only {@code "mocks"} is accepted
+     * @return the run results
+     * @throws IllegalArgumentException when {@code runAgainst} is not {@code "mocks"}
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> execute(String id, String runAgainst) throws MockartyException {
+        requireRunAgainst(runAgainst);
+        return client.post("/api/v1/api-tester/collections/" + encode(id) + "/execute",
+                Map.of("runAgainst", runAgainst), Map.class);
+    }
+
+    /**
      * Deletes a test collection.
      *
      * @param id the collection ID to delete
@@ -105,6 +120,23 @@ public class CollectionApi {
                 Map.of("collectionIds", ids), Map.class);
     }
 
+    /**
+     * Executes tests from multiple collections against their configured target.
+     *
+     * @param ids the collection IDs to run
+     * @param runAgainst the run target; only {@code "mocks"} is accepted
+     * @return the run results
+     * @throws IllegalArgumentException when {@code runAgainst} is not {@code "mocks"}
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> executeMultiple(java.util.List<String> ids, String runAgainst) throws MockartyException {
+        requireRunAgainst(runAgainst);
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("collectionIds", ids);
+        body.put("runAgainst", runAgainst);
+        return client.post("/api/v1/api-tester/collections/execute-multiple", body, Map.class);
+    }
+
     /** Exports a collection as bytes. Parity: Go Export / Python export. */
     public byte[] export(String id) throws MockartyException {
         return client.getBytes("/api/v1/api-tester/collections/" + encode(id) + "/export");
@@ -116,6 +148,12 @@ public class CollectionApi {
             return Map.of("X-Mockarty-Namespace", (String) namespace);
         }
         return Map.of();
+    }
+
+    private static void requireRunAgainst(String runAgainst) {
+        if (!"mocks".equals(runAgainst)) {
+            throw new IllegalArgumentException("runAgainst must be \"mocks\"");
+        }
     }
 
     private static String encode(String value) {
