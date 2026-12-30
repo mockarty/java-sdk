@@ -36,6 +36,7 @@ public final class UITestBuilder {
 
     private final String name;
     private String platform = "web";
+    private String appId;
     private String startUrl = "";
     private final List<Map<String, Object>> actions = new ArrayList<>();
 
@@ -49,6 +50,12 @@ public final class UITestBuilder {
 
     public UITestBuilder platform(String p) {
         this.platform = p;
+        return this;
+    }
+
+    /** Select the package already installed on the Android device. */
+    public UITestBuilder appId(String id) {
+        this.appId = id;
         return this;
     }
 
@@ -91,6 +98,7 @@ public final class UITestBuilder {
 
     public UITestBuilder navigate(String url) {
         Map<String, Object> m = a("navigate");
+        m.put("url", url);
         m.put("value", url);
         return add(m);
     }
@@ -158,6 +166,32 @@ public final class UITestBuilder {
         return sel("scrollIntoView", selector);
     }
 
+    private UITestBuilder gesture(String type, Map<String, Object> extras) {
+        Map<String, Object> m = a(type);
+        m.put("extras", extras);
+        return add(m);
+    }
+
+    /** Restore an absolute document offset in CSS pixels. */
+    public UITestBuilder scrollTo(double x, double y) {
+        return gesture("scroll", Map.of("x", x, "y", y));
+    }
+
+    /** Reveal content in the given direction on a mobile device. */
+    public UITestBuilder scroll(String direction) {
+        return gesture("scroll", Map.of("direction", direction));
+    }
+
+    /** Move a finger between two device-pixel coordinates. */
+    public UITestBuilder swipe(int x1, int y1, int x2, int y2, int durationMs) {
+        return gesture("swipe", Map.of("x1", x1, "y1", y1, "x2", x2, "y2", y2, "durationMs", durationMs));
+    }
+
+    /** Move a finger across the central band of the device. */
+    public UITestBuilder swipeDirection(String direction) {
+        return gesture("swipe", Map.of("direction", direction));
+    }
+
     public UITestBuilder fill(String selector, String value) {
         return selVal("fill", selector, value);
     }
@@ -167,7 +201,11 @@ public final class UITestBuilder {
     }
 
     public UITestBuilder press(String selector, String key) {
-        return selVal("press", selector, key);
+        Map<String, Object> m = a("press");
+        m.put("selector", selector);
+        m.put("key", key);
+        m.put("value", key);
+        return add(m);
     }
 
     public UITestBuilder select(String selector, String value) {
@@ -290,6 +328,9 @@ public final class UITestBuilder {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("name", name);
         out.put("platform", platform);
+        if (appId != null && !appId.isEmpty()) {
+            out.put("appId", appId);
+        }
         out.put("startUrl", start == null ? "" : start);
         out.put("actions", actions);
         return out;
