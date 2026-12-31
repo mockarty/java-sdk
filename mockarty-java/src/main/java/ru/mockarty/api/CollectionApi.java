@@ -113,7 +113,12 @@ public class CollectionApi {
         client.delete("/api/v1/api-tester/collections/batch", Map.of("ids", ids));
     }
 
-    /** Executes tests from multiple collections. Parity: Go ExecuteMultiple / Python execute_multiple. */
+    /**
+     * Queues a combined run of multiple collections. Parity: Go ExecuteMultiple / Python execute_multiple.
+     *
+     * <p>The server answers 202 with the queued run ({@code id}, {@code status: "queued"}); poll
+     * {@code client.testRuns().get(runId)} until the run leaves queued/running.
+     */
     @SuppressWarnings("unchecked")
     public Map<String, Object> executeMultiple(java.util.List<String> ids) throws MockartyException {
         return client.post("/api/v1/api-tester/collections/execute-multiple",
@@ -121,7 +126,10 @@ public class CollectionApi {
     }
 
     /**
-     * Executes tests from multiple collections against their configured target.
+     * Queues a combined run of multiple collections against their configured target.
+     *
+     * <p>The server answers 202 with the queued run ({@code id}, {@code status: "queued"}); poll
+     * {@code client.testRuns().get(runId)} until the run leaves queued/running.
      *
      * @param ids the collection IDs to run
      * @param runAgainst the run target; only {@code "mocks"} is accepted

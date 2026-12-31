@@ -3,7 +3,6 @@
 
 package ru.mockarty.model;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -21,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  *   "id":      "<mock-id>",
  *   "namespace": "...", ...        // flat mock fields (new)
  *   "mock":    {...full mock...},  // deprecated wrapper (kept this release)
- *   "isNew":   <true|false>,   // true when an existing mock with this id was replaced
+ *   "isNew":   <true|false>,   // true = a brand-new mock was created
  *   "success": true,
  *   "message": "Mock created successfully"
  * }
@@ -31,28 +30,35 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * so it decodes correctly today. (Forward follow-up: when the wrapper is
  * eventually removed, add an {@code @JsonAnySetter} that reconstructs
  * {@link #getMock()} from the top-level fields — to be done with a Java test
- * run.)</p>
+ * run.)
  *
- * <p>The server's {@code isNew} field is semantically <em>"was overwrite"</em>
- * (it's true when an existing record was replaced). This SDK exposes a
- * cleaner {@link #isOverwritten()} alias so client code reads naturally.
- * The legacy {@code overwritten} field is also accepted on read for
- * forward compatibility with future server cleanups.</p>
+ * <p>The server's {@code isNew} field is true when the call created a
+ * brand-new mock and false when it replaced an existing mock with the same id
+ * (admin node fix MOCK-41, 2026-07-13). {@link #isNew()} returns that wire
+ * value verbatim. The deprecated {@link #isOverwritten()} accessor is its
+ * inverse — true when an existing mock with this id was replaced — so callers
+ * that read "was overwrite" keep getting the right value. A legacy draft key
+ * {@code "overwritten"} (never emitted by the admin) is still accepted on
+ * read and interpreted directly as the "was overwrite" flag.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SaveMockResponse {
 
     /**
-     * Server-side flag — true when the create call replaced an existing
-     * mock with the same id. The server JSON key is {@code "isNew"}
-     * (historic naming — semantics are "was overwrite"). We also accept
-     * {@code "overwritten"} via {@link JsonAlias} so the SDK round-trips
-     * cleanly if/when the server settles on the cleaner name.
+     * Raw wire flag {@code isNew} — true when a brand-new mock was created,
+     * false when an existing mock with the same id was replaced.
      */
     @JsonProperty("isNew")
-    @JsonAlias({"overwritten"})
-    private boolean overwritten;
+    private Boolean isNewFlag;
+
+    /**
+     * Legacy draft key {@code overwritten} — its value is the "was overwrite"
+     * flag directly. The admin never emits it; accepted for a downgraded
+     * server.
+     */
+    @JsonProperty("overwritten")
+    private Boolean legacyOverwritten;
 
     @JsonProperty("mock")
     private Mock mock;
@@ -74,28 +80,37 @@ public class SaveMockResponse {
     }
 
     /**
-     * True when an existing mock with the same id was replaced; false when
-     * a brand-new record was inserted. Always reflects the server's
-     * {@code isNew} field (which is, despite the name, the "was overwrite"
-     * signal — see class javadoc).
-     */
-    public boolean isOverwritten() {
-        return overwritten;
-    }
-
-    public void setOverwritten(boolean overwritten) {
-        this.overwritten = overwritten;
-    }
-
-    /**
-     * Returns the raw server flag verbatim. Identical to
-     * {@link #isOverwritten()} — provided for callers that prefer reading
-     * the on-the-wire name. Marked {@code @JsonIgnore} so Jackson doesn't
-     * try to round-trip it back to the server.
+     * True when the call created a brand-new mock; false when an existing
+     * mock with the same id was replaced. Mirrors the server's {@code isNew}
+     * wire field (MOCK-41).
      */
     @JsonIgnore
     public boolean isNew() {
-        return overwritten;
+        if (isNewFlag != null) {
+            return isNewFlag;
+        }
+        if (legacyOverwritten != null) {
+            return !legacyOverwritten;
+        }
+        return false;
+    }
+
+    /**
+     * Deprecated inverse of {@link #isNew()}: true when an existing mock with
+     * the same id was replaced. Returns {@code !isNew()} for the canonical
+     * wire shape, or the legacy {@code overwritten} flag when that is the only
+     * field present.
+     */
+    @JsonIgnore
+    public boolean isOverwritten() {
+        if (isNewFlag != null) {
+            return !isNewFlag;
+        }
+        return legacyOverwritten != null && legacyOverwritten;
+    }
+
+    public void setOverwritten(boolean overwritten) {
+        this.legacyOverwritten = overwritten;
     }
 
     public Mock getMock() {
@@ -133,7 +148,8 @@ public class SaveMockResponse {
     @Override
     public String toString() {
         return "SaveMockResponse{" +
-                "overwritten=" + overwritten +
+                "isNew=" + isNew() +
+                ", isOverwritten=" + isOverwritten() +
                 ", id=" + id +
                 ", mock=" + mock +
                 '}';

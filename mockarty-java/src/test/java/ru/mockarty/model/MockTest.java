@@ -339,29 +339,43 @@ class MockTest {
             SaveMockResponse response = mapper.readValue(json, SaveMockResponse.class);
 
             assertTrue(response.isOverwritten());
+            assertFalse(response.isNew(),
+                    "legacy overwritten=true means the record was replaced, not newly created");
             assertEquals("updated-mock", response.getMock().getId());
         }
 
         @Test
         @DisplayName("should deserialize SaveMockResponse (actual `isNew` wire shape)")
         void deserializeSaveMockResponseIsNew() throws JsonProcessingException {
-            // This is the actual response shape the admin server emits today;
-            // the SDK previously only knew about the `overwritten` field
-            // (which the server never sets), so isOverwritten() was silently
-            // always false. Reading via @JsonAlias closes that gap.
+            // This is the actual response shape the admin server emits today
+            // for a brand-new mock (MOCK-41): isNew=true. The deprecated
+            // isOverwritten() accessor is the inverse, so it must be false.
             String json = "{\"id\":\"reuse-1\",\"isNew\":true,"
                     + "\"mock\":{\"id\":\"reuse-1\"},\"success\":true,"
                     + "\"message\":\"Mock created successfully\"}";
 
             SaveMockResponse response = mapper.readValue(json, SaveMockResponse.class);
 
-            assertTrue(response.isOverwritten(),
-                    "isNew=true on the wire must surface as isOverwritten=true");
-            assertTrue(response.isNew(), "raw isNew accessor must match");
+            assertTrue(response.isNew(), "isNew=true on the wire means a brand-new mock");
+            assertFalse(response.isOverwritten(),
+                    "isNew=true must surface as isOverwritten=false (deprecated inverse)");
             assertEquals("reuse-1", response.getId());
             assertEquals("reuse-1", response.getMock().getId());
             assertEquals(Boolean.TRUE, response.getSuccess());
             assertEquals("Mock created successfully", response.getMessage());
+        }
+
+        @Test
+        @DisplayName("should deserialize SaveMockResponse overwrite shape (isNew=false)")
+        void deserializeSaveMockResponseOverwrite() throws JsonProcessingException {
+            String json = "{\"id\":\"replaced-1\",\"isNew\":false,"
+                    + "\"mock\":{\"id\":\"replaced-1\"},\"success\":true,"
+                    + "\"message\":\"Mock created successfully\"}";
+
+            SaveMockResponse response = mapper.readValue(json, SaveMockResponse.class);
+
+            assertFalse(response.isNew(), "isNew=false on the wire means an existing mock was replaced");
+            assertTrue(response.isOverwritten(), "deprecated inverse must be true on overwrite");
         }
 
         @Test
