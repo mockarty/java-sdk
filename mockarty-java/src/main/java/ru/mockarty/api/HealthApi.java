@@ -34,8 +34,8 @@ public class HealthApi {
      */
     public boolean live() {
         try {
-            HealthResponse response = check();
-            return response != null;
+            HealthResponse response = client.get("/health/live", HealthResponse.class);
+            return response != null && response.isHealthy();
         } catch (MockartyException e) {
             return false;
         }
@@ -48,7 +48,7 @@ public class HealthApi {
      */
     public boolean ready() {
         try {
-            HealthResponse response = check();
+            HealthResponse response = client.get("/health/ready", HealthResponse.class);
             return response != null && response.isHealthy();
         } catch (MockartyException e) {
             return false;

@@ -564,9 +564,27 @@ class MockartyClientTest {
     class HealthApiTests {
 
         @Test
+        @DisplayName("A running instance can be temporarily unavailable for traffic")
+        void probesRemainIndependent() {
+            server.createContext("/health/live", exchange -> {
+                byte[] body = "{\"status\":\"pass\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(body);
+                }
+            });
+            server.createContext("/health/ready", exchange -> {
+                exchange.sendResponseHeaders(503, -1);
+                exchange.close();
+            });
+            assertTrue(client.health().live());
+            assertFalse(client.health().ready());
+        }
+
+        @Test
         @DisplayName("live() should return true for healthy server")
         void liveTrue() {
-            server.createContext("/health", exchange -> {
+            server.createContext("/health/live", exchange -> {
                 String json = "{\"status\":\"pass\"}";
                 byte[] body = json.getBytes();
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -593,7 +611,7 @@ class MockartyClientTest {
         @Test
         @DisplayName("ready() should return true for healthy server")
         void readyTrue() {
-            server.createContext("/health", exchange -> {
+            server.createContext("/health/ready", exchange -> {
                 String json = "{\"status\":\"pass\"}";
                 byte[] body = json.getBytes();
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -609,7 +627,7 @@ class MockartyClientTest {
         @Test
         @DisplayName("ready() should return false for failing server")
         void readyFalse() {
-            server.createContext("/health", exchange -> {
+            server.createContext("/health/ready", exchange -> {
                 String json = "{\"status\":\"fail\"}";
                 byte[] body = json.getBytes();
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
