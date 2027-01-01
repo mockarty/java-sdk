@@ -29,20 +29,20 @@
 
 ## Installation
 
-The examples below pin the published 0.4 preview. Use the same version for every module.
+Use the same version for every module.
 
 ### Gradle (Kotlin DSL)
 
 ```kotlin
 dependencies {
     // Core SDK
-    implementation("ru.mockarty:mockarty-java:0.4.0-rc2")
+    implementation("ru.mockarty:mockarty-java:0.4.0")
 
     // JUnit 5 extension (test scope)
-    testImplementation("ru.mockarty:mockarty-junit5:0.4.0-rc2")
+    testImplementation("ru.mockarty:mockarty-junit5:0.4.0")
 
     // Kotlin DSL (optional)
-    implementation("ru.mockarty:mockarty-kotlin:0.4.0-rc2")
+    implementation("ru.mockarty:mockarty-kotlin:0.4.0")
 }
 ```
 
@@ -52,7 +52,7 @@ dependencies {
 <dependency>
     <groupId>ru.mockarty</groupId>
     <artifactId>mockarty-java</artifactId>
-    <version>0.4.0-rc2</version>
+    <version>0.4.0</version>
 </dependency>
 ```
 
