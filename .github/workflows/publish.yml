@@ -3,14 +3,67 @@ name: Publish to Maven Central
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      deployment_id:
+        description: Maven Central deployment ID to check without submitting a bundle
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  publish:
+  deployment-status:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 5
+    steps:
+      - name: Check the existing Maven Central deployment
+        shell: python
+        env:
+          CENTRAL_DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+        run: |
+          from base64 import b64encode
+          from uuid import UUID
+          import http.client
+          import json
+          import os
+
+          deployment = os.environ["CENTRAL_DEPLOYMENT_ID"]
+          if str(UUID(deployment)) != deployment:
+              raise SystemExit("Supply a canonical Maven Central deployment ID")
+          account = os.environ["CENTRAL_USERNAME"]
+          password = os.environ["CENTRAL_PASSWORD"]
+          if not account or not password:
+              raise SystemExit("Maven Central publishing credentials are unavailable")
+          bearer = b64encode(f"{account}:{password}".encode()).decode()
+          portal = http.client.HTTPSConnection("central.sonatype.com", timeout=30)
+          try:
+              portal.request("POST", f"/api/v1/publisher/status?id={deployment}",
+                             headers={"Authorization": f"Bearer {bearer}", "Accept": "application/json",
+                                      "User-Agent": "Mockarty-Java-SDK-Publisher/1.0"})
+              response = portal.getresponse()
+              if response.status != 200:
+                  raise SystemExit(f"Central status request returned HTTP {response.status}")
+              status = json.load(response)
+          finally:
+              portal.close()
+          if status["deploymentId"] != deployment:
+              raise SystemExit("Central returned a different deployment")
+          state = status["deploymentState"]
+          if state not in {"PENDING", "VALIDATING", "VALIDATED", "PUBLISHING", "PUBLISHED", "FAILED"}:
+              raise SystemExit("Central returned an unknown state")
+          print(f"Central deployment {deployment} is {state}")
+          if state == "FAILED":
+              raise SystemExit("Inspect the deployment in Maven Central before submitting again")
+
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
     permissions:
       contents: write
     steps:
@@ -25,27 +78,47 @@ jobs:
         with:
           cache-disabled: true
 
-      - name: Verify the stable SDK tag and package version
+      - name: Verify the SDK tag and package version
         id: release
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc[1-9][0-9]*)?$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           version="$(sed -n 's/^VERSION_NAME=//p' gradle.properties)"
           test "${GITHUB_REF#refs/tags/v}" = "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" =~ -rc[1-9][0-9]*$ ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build and test the tagged SDK
         run: ./gradlew build --no-configuration-cache
 
       - name: Publish to Maven Central
         run: ./gradlew publishAndReleaseToMavenCentral --no-configuration-cache
         env:
+          ORG_GRADLE_PROJECT_SONATYPE_CLOSE_TIMEOUT_SECONDS: "4500"
+          ORG_GRADLE_PROJECT_SONATYPE_POLL_INTERVAL_SECONDS: "15"
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.GPG_SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyId: ${{ secrets.GPG_KEY_ID }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.GPG_PASSPHRASE }}
+
+      - name: Verify the Maven Central package is downloadable
+        shell: bash
+        env:
+          SDK_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="https://repo.maven.apache.org/maven2/ru/mockarty/mockarty-java/$SDK_VERSION"
+          for file in "mockarty-java-$SDK_VERSION.pom" "mockarty-java-$SDK_VERSION.jar"; do
+            curl --fail --silent --show-error --retry 12 --retry-all-errors \
+              --retry-delay 15 --retry-max-time 240 --max-time 30 \
+              --output /dev/null "$base/$file"
+          done
 
       - name: Generate release notes
         id: notes
@@ -63,6 +136,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ steps.release.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.release.outputs.prerelease == 'true' && 'false' || 'legacy' }}
           body: |
             ## Mockarty Java SDK ${{ github.ref_name }}
 
