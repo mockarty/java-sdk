@@ -24,23 +24,25 @@
 
 ## Requirements
 
-- Java 11+
+- Java 11+ for the core SDK, Java 17+ for the Kotlin DSL
 - Mockarty server running (default: `http://localhost:5770`)
 
 ## Installation
+
+The examples below pin the published 0.4 preview. Use the same version for every module.
 
 ### Gradle (Kotlin DSL)
 
 ```kotlin
 dependencies {
     // Core SDK
-    implementation("ru.mockarty:mockarty-java:0.3.0")
+    implementation("ru.mockarty:mockarty-java:0.4.0-rc2")
 
     // JUnit 5 extension (test scope)
-    testImplementation("ru.mockarty:mockarty-junit5:0.3.0")
+    testImplementation("ru.mockarty:mockarty-junit5:0.4.0-rc2")
 
     // Kotlin DSL (optional)
-    implementation("ru.mockarty:mockarty-kotlin:0.3.0")
+    implementation("ru.mockarty:mockarty-kotlin:0.4.0-rc2")
 }
 ```
 
@@ -50,7 +52,7 @@ dependencies {
 <dependency>
     <groupId>ru.mockarty</groupId>
     <artifactId>mockarty-java</artifactId>
-    <version>0.3.0</version>
+    <version>0.4.0-rc2</version>
 </dependency>
 ```
 
